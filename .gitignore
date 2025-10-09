@@ -1,0 +1,24 @@
+# XAMPP/PHP
+vendor/
+node_modules/
+.env
+*.log
+uploads/*
+!uploads/.gitkeep
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+*.code-workspace
+
+# PHPStorm
+.idea/
+
+# Composer
+composer.lock
+
+# other
+*.sql

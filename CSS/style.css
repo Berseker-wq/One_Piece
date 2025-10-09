@@ -1,0 +1,75 @@
+/* Navbar background image option: text will appear on top of the image */
+.navbar.full-bg {
+    position: relative;
+    background-image: url("../Images/Mugiwara.png");
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: cover; /* cover entire area */
+    height: 180px; /* adjust the navbar height as needed */
+    padding: 0; /* we'll align content vertically */
+    border-radius: 6px; /* subtle rounding if desired */
+    overflow: hidden;
+}
+
+/* Optional darker overlay to improve contrast (remove if you prefer raw image) */
+.navbar.full-bg::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(rgba(255,255,255,0.0), rgba(0,0,0,0.15));
+    pointer-events: none;
+}
+
+/* Make container fill the navbar height and center items vertically */
+.navbar.full-bg .container-fluid {
+    height: 100%;
+    display: flex;
+    align-items: center; /* vertical centering */
+    padding-left: 1rem;
+    padding-right: 1rem;
+}
+
+/* Brand area: allow text to sit on top of image */
+.navbar.full-bg .navbar-brand {
+    display: flex;
+    align-items: center;
+    height: 100%;
+    padding: 0.5rem 1rem;
+    margin-right: auto;
+    background: transparent;
+}
+
+/* Brand text styling (on-image) */
+.navbar.full-bg .navbar-brand .brand-text {
+    color: #e60012; /* Mugiwara flag red (assumed) */
+    font-weight: 700;
+    font-size: 1.25rem;
+    text-shadow: 0 1px 2px rgba(0,0,0,0.45);
+}
+
+/* Nav links on top of the image */
+.navbar.full-bg .navbar-nav .nav-link {
+    color: #e60012 !important; /* force color over bootstrap defaults */
+    margin-left: 0.5rem;
+    margin-right: 0.5rem;
+    text-shadow: 0 1px 2px rgba(0,0,0,0.45);
+}
+
+/* If you had an <img> inside brand for other uses, hide it when using full-bg */
+.navbar.full-bg .navbar-brand img {
+    display: none;
+}
+
+/* Responsive: reduce navbar height on small screens */
+@media (max-width: 768px) {
+    .navbar.full-bg { height: 120px; }
+    .navbar.full-bg .navbar-brand .brand-text { font-size: 1rem; }
+}
+
+/* Small helper: if you prefer the image as <img> filling the brand area instead,
+   use .brand-img-fill which makes the <img> cover the brand box (alternative approach) */
+.brand-img-fill {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
