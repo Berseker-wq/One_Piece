@@ -5,7 +5,7 @@ if (!isset($_SESSION['admin_id'])) { header('Location: login.php'); exit; }
 
 $type = $_GET['type'] ?? '';
 $id = intval($_GET['id'] ?? 0);
-$allowed = ['pirates','arcs','emperors','corsairs','crews','crew_members'];
+$allowed = ['pirates','arcs','emperors','corsairs','crews','crew_members','tomes','others'];
 if (!$type || $id <= 0 || !in_array($type, $allowed)) { header('Location: dashboard.php'); exit; }
 
 $db = get_db();
@@ -30,6 +30,33 @@ function add_ancien_grand_column($db, $table) {
     return $db->query("ALTER TABLE `" . $db->real_escape_string($table) . "` ADD COLUMN ancien_grand_corsaire TINYINT(1) DEFAULT 0");
   }
   return true;
+}
+
+function add_filler_column($db, $table) {
+  $res = $db->query("SHOW COLUMNS FROM `" . $db->real_escape_string($table) . "` LIKE 'filler'");
+  if ($res && $res->num_rows === 0) {
+    return $db->query("ALTER TABLE `" . $db->real_escape_string($table) . "` ADD COLUMN filler TINYINT(1) DEFAULT 0");
+  }
+  return true;
+}
+
+function add_saga_column($db, $table) {
+  $res = $db->query("SHOW COLUMNS FROM `" . $db->real_escape_string($table) . "` LIKE 'saga'");
+  if ($res && $res->num_rows === 0) {
+    return $db->query("ALTER TABLE `" . $db->real_escape_string($table) . "` ADD COLUMN saga VARCHAR(255) NULL");
+  }
+  return true;
+}
+
+// helper to bind parameters to a mysqli_stmt using references (call_user_func_array requires refs)
+function stmt_bind_params($stmt, $types, $values) {
+  // $values should be an array of values (scalars)
+  $refs = [];
+  foreach ($values as $k => $v) {
+    $refs[$k] = &$values[$k];
+  }
+  array_unshift($refs, $types);
+  return call_user_func_array([$stmt, 'bind_param'], $refs);
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -83,29 +110,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       $includeAncienGrand = add_ancien_grand_column($db, 'corsairs');
       if ($includeAncienGrand) $cols .= ', ancien_grand_corsaire = ?';
     }
+    // special: arcs may include filler flag
+    $includeFiller = false;
+    if ($type === 'arcs') {
+      $includeFiller = add_filler_column($db, 'arcs');
+      if ($includeFiller) $cols .= ', filler = ?';
+      // saga
+      $includeSaga = add_saga_column($db, 'arcs');
+      if ($includeSaga) $cols .= ', saga = ?';
+    }
+    // special: tomes may include chapters field
+    $includeChapters = false;
+    if ($type === 'tomes') {
+      $includeChapters = true;
+      $cols .= ', chapters = ?';
+    }
     $sql = "UPDATE $type SET $cols WHERE id = ?";
     $stmt = $db->prepare($sql);
-    // bind depending on presence of image, anciennement, and ancien_grand
-    if ($imageName && $hasAnc && $includeAncienGrand) {
-      $stmt->bind_param('sssii', $name, $ancien, $imageName, $ancien_grand = intval($_POST['ancien_grand_corsaire'] ?? 0), $id);
-    } elseif ($imageName && $hasAnc && !$includeAncienGrand) {
-      $stmt->bind_param('sssi', $name, $ancien, $imageName, $id);
-    } elseif ($imageName && !$hasAnc && $includeAncienGrand) {
-      $stmt->bind_param('ssii', $name, $imageName, $ancien_grand = intval($_POST['ancien_grand_corsaire'] ?? 0), $id);
-    } elseif ($imageName && !$hasAnc && !$includeAncienGrand) {
-      $stmt->bind_param('ssi', $name, $imageName, $id);
-    } elseif (!$imageName && $hasAnc && $includeAncienGrand) {
-      $stmt->bind_param('ssii', $name, $ancien, $ancien_grand = intval($_POST['ancien_grand_corsaire'] ?? 0), $id);
-    } elseif (!$imageName && $hasAnc && !$includeAncienGrand) {
-      $stmt->bind_param('ssi', $name, $ancien, $id);
-    } elseif (!$imageName && !$hasAnc && $includeAncienGrand) {
-      $stmt->bind_param('sii', $name, $ancien_grand = intval($_POST['ancien_grand_corsaire'] ?? 0), $id);
-    } else {
-      $stmt->bind_param('si', $name, $id);
+    // dynamically build types and values in the exact same order as the SQL placeholders
+    $values = [];
+    $types = '';
+    // name is always first
+    $values[] = $name; $types .= 's';
+    if ($hasAnc) { $values[] = $ancien; $types .= 's'; }
+    if ($imageName) { $values[] = $imageName; $types .= 's'; }
+    if ($includeAncienGrand) { $anc_val = intval($_POST['ancien_grand_corsaire'] ?? 0); $values[] = $anc_val; $types .= 'i'; }
+    if ($includeFiller) { $fill_val = intval($_POST['filler'] ?? 0); $values[] = $fill_val; $types .= 'i'; }
+    if (!empty($includeSaga)) { $saga_val = trim($_POST['saga'] ?? ''); $values[] = $saga_val; $types .= 's'; }
+    if ($includeChapters) { $chapters_val = trim($_POST['chapters'] ?? ''); $values[] = $chapters_val; $types .= 's'; }
+    // finally id
+    $values[] = $id; $types .= 'i';
+    // bind using helper that creates references
+    stmt_bind_params($stmt, $types, $values);
     }
-    }
-    $stmt->execute();
-    header('Location: dashboard.php?added=1'); exit;
+  $stmt->execute();
+  header('Location: dashboard.php?updated=1&type=' . urlencode($type)); exit;
 }
 
 // GET: load current record
@@ -140,12 +179,24 @@ if ($cres && $cres->num_rows > 0) {
         </select>
       </div>
     <?php endif; ?>
+    <?php if ($type === 'tomes'): ?>
+      <div class="form-group"><label>Chapitres (ex: 1-20)</label><input class="form-control" name="chapters" value="<?=htmlspecialchars($row['chapters'] ?? '')?>" placeholder="ex: 1-20, 21-30"></div>
+    <?php endif; ?>
     <?php if ($type === 'corsairs'): ?>
       <?php $isAncGrand = intval($row['ancien_grand_corsaire'] ?? 0); ?>
       <div class="form-group form-check">
         <input type="checkbox" class="form-check-input" id="ancien_grand_corsaire" name="ancien_grand_corsaire" value="1" <?= $isAncGrand ? 'checked' : '' ?> >
         <label class="form-check-label" for="ancien_grand_corsaire">Ancien Grand Corsaire</label>
       </div>
+    <?php endif; ?>
+    <?php if ($type === 'arcs'): ?>
+      <?php $isFiller = intval($row['filler'] ?? 0); ?>
+      <div class="form-group form-check">
+        <input type="checkbox" class="form-check-input" id="filler" name="filler" value="1" <?= $isFiller ? 'checked' : '' ?> >
+        <label class="form-check-label" for="filler">Filler (optionnel)</label>
+      </div>
+      <?php $sagaVal = htmlspecialchars($row['saga'] ?? ''); ?>
+      <div class="form-group"><label>Saga (optionnel)</label><input class="form-control" name="saga" value="<?= $sagaVal ?>" placeholder="ex: East Blue, Alabasta"></div>
     <?php endif; ?>
     <div class="form-group"><label>Image (laisser vide pour garder)</label><input class="form-control-file" type="file" name="image"></div>
     <button class="btn btn-primary">Sauvegarder</button>

@@ -73,3 +73,65 @@
     height: 100%;
     object-fit: cover;
 }
+
+/* Rounded images across site: card images and uploads */
+.card-img-top,
+img[src^="uploads/"],
+.card img,
+.img-rounded {
+    border-radius: 12px;
+    object-fit: cover;
+}
+
+/* Smaller radius for thumbnails */
+.img-rounded-sm { border-radius: 6px; }
+
+/* Optional: make sure avatars or small pics don't overflow */
+.img-rounded, .img-rounded-sm { display: block; max-width: 100%; height: auto; }
+
+/* Image animation utilities */
+.img-anim { transition: transform 300ms ease, filter 300ms ease, box-shadow 300ms ease; will-change: transform, filter; }
+
+/* 1) Gentle hover zoom (default for card images) */
+.hover-zoom:hover { transform: scale(1.04); }
+
+/* 2) Subtle lift with shadow */
+.hover-lift:hover { transform: translateY(-6px); box-shadow: 0 8px 20px rgba(0,0,0,0.12); }
+
+/* 3) Grayscale to color */
+.hover-colorize { filter: grayscale(100%); }
+.hover-colorize:hover { filter: grayscale(0%); }
+
+/* 4) Tilt effect (small rotate) */
+.hover-tilt:hover { transform: rotate(-2deg) scale(1.02); }
+
+/* 5) Pulse (subtle) */
+@keyframes img-pulse { 0% { transform: scale(1); } 50% { transform: scale(1.02); } 100% { transform: scale(1); } }
+.hover-pulse:hover { animation: img-pulse 600ms ease; }
+
+/* Apply default animation utilities to card images */
+.card-img-top { transition: transform 260ms ease, filter 260ms ease; }
+.card-img-top.img-anim, .card-img-top:hover { transform-origin: center center; }
+.card-img-top:hover { transform: scale(1.03); }
+
+/* Larger table and images for Government page */
+.gov-table td, .gov-table th { vertical-align: middle; padding: 18px; }
+.gov-img { height: 80px; width: 80px; object-fit: cover; border-radius: 8px; margin-right: 12px; }
+.gov-person { display: flex; align-items: center; margin-bottom: 8px; }
+.gov-person strong { font-size: 1.05rem; }
+
+/* Elliptical profile images for before/after biography layout */
+.ellipse-container { display:flex; gap:18px; align-items:center; justify-content:flex-start; flex-wrap:wrap; }
+.ellipse-before, .ellipse-after { border-radius: 50% / 40%; overflow: hidden; width: 220px; height: 300px; object-fit: cover; display:block; }
+.ellipse-before { clip-path: ellipse(60% 80% at 50% 50%); }
+.ellipse-after { clip-path: ellipse(70% 85% at 50% 50%); }
+
+/* Responsive smaller ellipses */
+@media (max-width: 768px) {
+    .ellipse-before, .ellipse-after { width: 140px; height: 180px; }
+}
+
+/* Biography sliding table container (prepared) */
+.bio-slider { overflow: hidden; position: relative; }
+.bio-slider .bio-track { display: flex; transition: transform 450ms cubic-bezier(.2,.8,.2,1); }
+.bio-slide { min-width: 100%; box-sizing: border-box; padding: 18px; }

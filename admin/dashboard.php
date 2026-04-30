@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../db.php';
-session_start();
+$session_start = session_start(); // démarre la session
 if (!isset($_SESSION['admin_id'])) { header('Location: login.php'); exit; }
 $db = get_db();
 
@@ -20,6 +20,17 @@ function list_table($db, $table) {
   // include ancien_grand_corsaire for corsairs table
   $check2 = $db->query("SHOW COLUMNS FROM `$table` LIKE 'ancien_grand_corsaire'");
   if ($check2 && $check2->num_rows > 0) $cols .= ', ancien_grand_corsaire';
+  // include filler flag for arcs
+  $check3 = $db->query("SHOW COLUMNS FROM `$table` LIKE 'filler'");
+  if ($check3 && $check3->num_rows > 0) $cols .= ', filler';
+  // include saga for arcs
+  $check4 = $db->query("SHOW COLUMNS FROM `$table` LIKE 'saga'");
+  if ($check4 && $check4->num_rows > 0) $cols .= ', saga';
+  // include chapters for tomes
+  $check5 = $db->query("SHOW COLUMNS FROM `$table` LIKE 'chapters'");
+  if ($check5 && $check5->num_rows > 0) $cols .= ', chapters';
+  // include category for generic 'others' table
+  if ($table === 'others') $cols .= ', category';
   // include crew_id for crew_members table
   if ($table === 'crew_members') {
     $cols .= ', crew_id';
@@ -33,6 +44,13 @@ $pirates = list_table($db, 'pirates');
 $arcs = list_table($db, 'arcs');
 $emperors = list_table($db, 'emperors');
 $corsairs = list_table($db, 'corsairs');
+
+// fetch tomes if table exists
+$tomes = [];
+if (table_exists($db, 'tomes')) {
+  $res = $db->query("SELECT id, name, image, chapters FROM tomes ORDER BY id DESC");
+  while ($r = $res->fetch_assoc()) $tomes[] = $r;
+}
 
 // fetch crews and crew members only if tables exist
 $crews = [];
@@ -63,6 +81,7 @@ if (table_exists($db, 'crew_members')) {
     <div class="d-flex justify-content-between align-items-center mb-3">
       <h1 class="h3">Dashboard Admin</h1>
       <div>
+        <a class="btn btn-sm btn-primary" href="../index.php">🏠 Voir le site</a>
         <a class="btn btn-sm btn-secondary" href="logout.php">Se déconnecter</a>
         <a class="btn btn-sm btn-info" href="../install.php">(Ré)Run install</a>
       </div>
@@ -70,6 +89,9 @@ if (table_exists($db, 'crew_members')) {
 
     <?php if (!empty($_GET['added'])): ?>
       <div class="alert alert-success">Entrée ajoutée avec succès (<?=htmlspecialchars($_GET['type'] ?? '')?>)</div>
+    <?php endif; ?>
+    <?php if (!empty($_GET['updated'])): ?>
+      <div class="alert alert-success">Entrée modifiée avec succès (<?=htmlspecialchars($_GET['type'] ?? '')?>)</div>
     <?php endif; ?>
     <?php if (!empty($_GET['err'])): ?>
       <?php if ($_GET['err'] === 'missing_table'): ?>
@@ -104,6 +126,11 @@ if (table_exists($db, 'crew_members')) {
               <input type="hidden" name="type" value="arcs">
               <div class="form-group"><label>Nom</label><input class="form-control" name="name"></div>
               <div class="form-group"><label>Anciennement (optionnel)</label><input class="form-control" name="anciennement"></div>
+              <div class="form-group form-check">
+                <input type="checkbox" class="form-check-input" id="filler" name="filler" value="1">
+                <label class="form-check-label" for="filler">Filler (optionnel)</label>
+              </div>
+              <div class="form-group"><label>Saga (optionnel)</label><input class="form-control" name="saga" placeholder="ex: East Blue, Alabasta"></div>
               <div class="form-group"><label>Image</label><input class="form-control-file" type="file" name="image"></div>
               <button class="btn btn-primary">Ajouter</button>
             </form>
@@ -175,6 +202,42 @@ if (table_exists($db, 'crew_members')) {
           </div>
         </div>
 
+        <div class="card mb-3">
+          <div class="card-body">
+            <h5 class="card-title">Ajouter un autre (Amiral / Vice-Amiral / Sword / CP0 / Gorosei / Chevalier Divin)</h5>
+            <form action="save_upload.php" method="post" enctype="multipart/form-data">
+              <input type="hidden" name="type" value="others">
+              <div class="form-group"><label>Nom</label><input class="form-control" name="name"></div>
+              <div class="form-group"><label>Catégorie</label>
+                <select class="form-control" name="category">
+                  <option value="Amiral">Amiral</option>
+                  <option value="Vice-Amiral">Vice-Amiral</option>
+                  <option value="Sword">Sword</option>
+                  <option value="CP0">CP0</option>
+                  <option value="Gorosei">Gorosei</option>
+                  <option value="Chevalier Divin">Chevalier Divin</option>
+                </select>
+              </div>
+              <div class="form-group"><label>Anciennement (optionnel)</label><input class="form-control" name="anciennement"></div>
+              <div class="form-group"><label>Image</label><input class="form-control-file" type="file" name="image"></div>
+              <button class="btn btn-primary">Ajouter</button>
+            </form>
+          </div>
+        </div>
+
+        <div class="card mb-3">
+          <div class="card-body">
+            <h5 class="card-title">Ajouter un tome</h5>
+            <form action="save_upload.php" method="post" enctype="multipart/form-data">
+              <input type="hidden" name="type" value="tomes">
+              <div class="form-group"><label>Nom</label><input class="form-control" name="name" placeholder="ex: Tome 1"></div>
+              <div class="form-group"><label>Chapitres (ex: 1-20)</label><input class="form-control" name="chapters" placeholder="ex: 1-20, 21-30"></div>
+              <div class="form-group"><label>Image</label><input class="form-control-file" type="file" name="image"></div>
+              <button class="btn btn-primary">Ajouter</button>
+            </form>
+          </div>
+        </div>
+
       </div>
       <div class="col-md-7">
         <!-- Lists column -->
@@ -182,8 +245,8 @@ if (table_exists($db, 'crew_members')) {
           <div class="card-body">
             <h5 class="card-title">Pirates</h5>
             <div class="card-list">
-              <?php if (empty($pirates)): ?>
-                <div>No pirates yet.</div>
+        <?php if (empty($pirates)): ?>
+          <div>Aucun pirate pour le moment.</div>
               <?php else: ?>
                 <ul class="list-unstyled">
                 <?php foreach($pirates as $p): ?>
@@ -255,6 +318,142 @@ if (table_exists($db, 'crew_members')) {
             <?php endif; ?>
           </div>
         </div>
+
+          <div class="card mb-3">
+            <div class="card-body">
+              <h5 class="card-title">Empereurs</h5>
+              <div class="card-list">
+                <?php if (empty($emperors)): ?>
+                  <div>Aucun empereur pour le moment.</div>
+                <?php else: ?>
+                  <ul class="list-unstyled">
+                  <?php foreach($emperors as $e): ?>
+                    <li>
+                      <strong><?=htmlspecialchars($e['name'])?></strong>
+                      <?php if (!empty($e['anciennement'])): ?>
+                        <small class="text-muted">(anciennement: <?=htmlspecialchars($e['anciennement'])?>)</small>
+                      <?php endif; ?>
+                      <?php if ($e['image']): ?> - <img src="../uploads/<?=htmlspecialchars($e['image'])?>"><?php endif; ?>
+                      <div class="btn-group btn-group-sm ml-2" role="group">
+                        <a class="btn btn-outline-secondary" href="edit.php?type=emperors&id=<?=intval($e['id'])?>">Éditer</a>
+                        <a class="btn btn-outline-danger" href="delete.php?type=emperors&id=<?=intval($e['id'])?>" onclick="return confirm('Supprimer cet empereur ?');">Supprimer</a>
+                      </div>
+                    </li>
+                  <?php endforeach; ?>
+                  </ul>
+                <?php endif; ?>
+              </div>
+            </div>
+          </div>
+
+          <div class="card mb-3">
+            <div class="card-body">
+              <h5 class="card-title">Arcs</h5>
+              <div class="card-list">
+                <?php if (empty($arcs)): ?>
+                  <div>Aucun arc pour le moment.</div>
+                <?php else: ?>
+                  <ul class="list-unstyled">
+                  <?php foreach($arcs as $a): ?>
+                    <li>
+                      <strong><?=htmlspecialchars($a['name'])?></strong>
+                      <?php if (!empty($a['anciennement'])): ?>
+                        <small class="text-muted">(anciennement: <?=htmlspecialchars($a['anciennement'])?>)</small>
+                      <?php endif; ?>
+                      <?php if (!empty($a['filler'])): ?> <small class="text-muted">(Filler)</small><?php endif; ?>
+                      <?php if (!empty($a['saga'])): ?> <small class="text-muted">[Saga : <?=htmlspecialchars($a['saga'])?>]</small><?php endif; ?>
+                      <?php if ($a['image']): ?> - <img src="../uploads/<?=htmlspecialchars($a['image'])?>"><?php endif; ?>
+                      <div class="btn-group btn-group-sm ml-2" role="group">
+                        <a class="btn btn-outline-secondary" href="edit.php?type=arcs&id=<?=intval($a['id'])?>">Éditer</a>
+                        <a class="btn btn-outline-danger" href="delete.php?type=arcs&id=<?=intval($a['id'])?>" onclick="return confirm('Supprimer cet arc ?');">Supprimer</a>
+                      </div>
+                    </li>
+                  <?php endforeach; ?>
+                  </ul>
+                <?php endif; ?>
+              </div>
+            </div>
+          </div>
+
+          <div class="card mb-3">
+            <div class="card-body">
+              <h5 class="card-title">Grands Corsaires</h5>
+                <?php if (empty($corsairs)): ?>
+                <div>Aucun grand corsaire pour le moment.</div>
+              <?php else: ?>
+                <ul class="list-unstyled">
+                  <?php foreach($corsairs as $c): ?>
+                    <li>
+                      <strong><?=htmlspecialchars($c['name'])?></strong>
+                      <?php if (!empty($c['anciennement'])): ?>
+                        <small class="text-muted">(anciennement: <?=htmlspecialchars($c['anciennement'])?>)</small>
+                      <?php endif; ?>
+                      <?php if (!empty($c['ancien_grand_corsaire'])): ?> <small class="text-warning">(Ancien Grand Corsaire)</small><?php endif; ?>
+                      <?php if ($c['image']): ?> - <img src="../uploads/<?=htmlspecialchars($c['image'])?>"><?php endif; ?>
+                      <div class="btn-group btn-group-sm ml-2" role="group">
+                        <a class="btn btn-outline-secondary" href="edit.php?type=corsairs&id=<?=intval($c['id'])?>">Éditer</a>
+                        <a class="btn btn-outline-danger" href="delete.php?type=corsairs&id=<?=intval($c['id'])?>" onclick="return confirm('Supprimer ce grand corsaire ?');">Supprimer</a>
+                      </div>
+                    </li>
+                  <?php endforeach; ?>
+                </ul>
+              <?php endif; ?>
+            </div>
+          </div>
+
+          <div class="card mb-3">
+            <div class="card-body">
+              <h5 class="card-title">Autres (Amiral, Vice-Amiral, Sword, CP0, Gorosei, Chevalier Divin)</h5>
+              <?php $others = list_table($db, 'others'); ?>
+              <?php if (empty($others)): ?>
+                <div>Aucun enregistrement pour le moment.</div>
+              <?php else: ?>
+                <ul class="list-unstyled">
+                <?php foreach($others as $o): ?>
+                  <li>
+                    <strong><?=htmlspecialchars($o['name'])?></strong>
+                    <?php if (!empty($o['category'])): ?><small class="text-muted">(<?=htmlspecialchars($o['category'])?>)</small><?php endif; ?>
+                    <?php if (!empty($o['anciennement'])): ?><small class="text-muted">(anciennement: <?=htmlspecialchars($o['anciennement'])?>)</small><?php endif; ?>
+                    <?php if (!empty($o['image'])): ?> - <img src="../uploads/<?=htmlspecialchars($o['image'])?>"><?php endif; ?>
+                    <div class="btn-group btn-group-sm ml-2" role="group">
+                      <a class="btn btn-outline-secondary" href="edit.php?type=others&id=<?=intval($o['id'])?>">Éditer</a>
+                      <a class="btn btn-outline-danger" href="delete.php?type=others&id=<?=intval($o['id'])?>" onclick="return confirm('Supprimer cet élément ?');">Supprimer</a>
+                    </div>
+                  </li>
+                <?php endforeach; ?>
+                </ul>
+              <?php endif; ?>
+            </div>
+          </div>
+
+          <div class="card mb-3">
+            <div class="card-body">
+              <h5 class="card-title">Tomes</h5>
+              <?php if (!table_exists($db,'tomes')): ?>
+                <div class="alert alert-warning">La table <strong>tomes</strong> n'existe pas. Lance <a href="../install.php">install.php</a> pour la créer.</div>
+              <?php else: ?>
+                <?php if (empty($tomes)): ?>
+                  <div>Aucun tome pour le moment.</div>
+                <?php else: ?>
+                  <ul class="list-unstyled">
+                  <?php foreach($tomes as $t): ?>
+                    <li>
+                      <strong><?=htmlspecialchars($t['name'])?></strong>
+                      <?php if (!empty($t['chapters'])): ?>
+                        <small class="text-muted">(Chapitres: <?=htmlspecialchars($t['chapters'])?>)</small>
+                      <?php endif; ?>
+                      <?php if ($t['image']): ?> - <img src="../uploads/<?=htmlspecialchars($t['image'])?>"><?php endif; ?>
+                      <div class="btn-group btn-group-sm ml-2" role="group">
+                        <a class="btn btn-outline-secondary" href="edit.php?type=tomes&id=<?=intval($t['id'])?>">Éditer</a>
+                        <a class="btn btn-outline-danger" href="delete.php?type=tomes&id=<?=intval($t['id'])?>" onclick="return confirm('Supprimer ce tome ?');">Supprimer</a>
+                      </div>
+                    </li>
+                  <?php endforeach; ?>
+                  </ul>
+                <?php endif; ?>
+              <?php endif; ?>
+            </div>
+          </div>
 
       </div>
     </div>

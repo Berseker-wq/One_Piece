@@ -7,7 +7,7 @@ $type = $_POST['type'] ?? '';
 $name = trim($_POST['name'] ?? '');
 if (!$type || !$name) { header('Location: dashboard.php'); exit; }
 
-$allowed = ['pirates','arcs','emperors','corsairs','crews','crew_members'];
+$allowed = ['pirates','arcs','emperors','corsairs','crews','crew_members','others','tomes'];
 if (!in_array($type, $allowed)) { header('Location: dashboard.php'); exit; }
 
 $uploadDir = __DIR__ . '/../uploads/';
@@ -33,6 +33,12 @@ $db = get_db();
 $anciennement = trim($_POST['anciennement'] ?? '');
 // optional flag for corsairs
 $ancien_grand = (!empty($_POST['ancien_grand_corsaire']) && $_POST['ancien_grand_corsaire'] == '1') ? 1 : 0;
+// optional filler flag for arcs
+$filler_flag = (!empty($_POST['filler']) && $_POST['filler'] == '1') ? 1 : 0;
+// optional saga field for arcs
+$saga = trim($_POST['saga'] ?? '');
+// optional chapters field for tomes
+$chapters = trim($_POST['chapters'] ?? '');
 // helper: check table exists
 function table_exists($db, $table) {
     $res = $db->query("SHOW TABLES LIKE '" . $db->real_escape_string($table) . "'");
@@ -73,6 +79,39 @@ function add_ancien_grand_column($db, $table) {
     return true;
 }
 
+// helper to add 'filler' boolean column for arcs
+function add_filler_column($db, $table) {
+    $res = $db->query("SHOW COLUMNS FROM `" . $db->real_escape_string($table) . "` LIKE 'filler'");
+    if ($res && $res->num_rows === 0) {
+        return $db->query("ALTER TABLE `" . $db->real_escape_string($table) . "` ADD COLUMN filler TINYINT(1) DEFAULT 0");
+    }
+    return true;
+}
+
+// helper to add 'saga' varchar column for arcs
+function add_saga_column($db, $table) {
+    $res = $db->query("SHOW COLUMNS FROM `" . $db->real_escape_string($table) . "` LIKE 'saga'");
+    if ($res && $res->num_rows === 0) {
+        return $db->query("ALTER TABLE `" . $db->real_escape_string($table) . "` ADD COLUMN saga VARCHAR(255) NULL");
+    }
+    return true;
+}
+
+// helper to add 'chapters' varchar column for tomes
+function add_chapters_column($db, $table) {
+    $res = $db->query("SHOW COLUMNS FROM `" . $db->real_escape_string($table) . "` LIKE 'chapters'");
+    if ($res && $res->num_rows === 0) {
+        return $db->query("ALTER TABLE `" . $db->real_escape_string($table) . "` ADD COLUMN chapters VARCHAR(255) NULL");
+    }
+    return true;
+}
+
+// helper to create 'others' table
+function create_others_table($db) {
+    $q = "CREATE TABLE IF NOT EXISTS others (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(255), category VARCHAR(255), image VARCHAR(255), anciennement VARCHAR(255) NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)";
+    return $db->query($q);
+}
+
 if ($type === 'crews') {
     if (!table_exists($db, 'crews')) {
         // try to create the needed tables automatically
@@ -110,17 +149,42 @@ if ($type === 'crews') {
     $stmt->execute();
 } else {
     // generic insert for existing tables
+    // if 'others', ensure table exists
+    if ($type === 'others') {
+        if (!table_exists($db, 'others')) {
+            if (!create_others_table($db)) {
+                header('Location: dashboard.php?added=0&err=missing_table&table=others'); exit;
+            }
+        }
+    }
     if (!table_exists($db, $type)) {
         header('Location: dashboard.php?added=0&err=missing_table&table=' . urlencode($type)); exit;
     }
     // for generic tables, try to add anciennement column and include value if provided
     add_anciennement_column($db, $type);
+    // if arcs table, ensure filler column exists
+    if ($type === 'arcs') add_filler_column($db, 'arcs');
     // if corsairs table, also ensure ancien_grand_corsaire column exists and include value
     if ($type === 'corsairs') add_ancien_grand_column($db, 'corsairs');
+    // if tomes table, ensure chapters column exists
+    if ($type === 'tomes') add_chapters_column($db, 'tomes');
     if ($anciennement !== '') {
         if ($type === 'corsairs') {
             $stmt = $db->prepare("INSERT INTO corsairs (name, image, anciennement, ancien_grand_corsaire) VALUES (?, ?, ?, ?)");
             $stmt->bind_param('sssi', $name, $imageName, $anciennement, $ancien_grand);
+        } elseif ($type === 'arcs') {
+            // ensure saga column exists if needed
+            add_saga_column($db, 'arcs');
+            $stmt = $db->prepare("INSERT INTO arcs (name, image, anciennement, filler, saga) VALUES (?, ?, ?, ?, ?)");
+            $stmt->bind_param('sssiss', $name, $imageName, $anciennement, $filler_flag, $saga);
+        } elseif ($type === 'tomes') {
+            $stmt = $db->prepare("INSERT INTO tomes (name, image, anciennement, chapters) VALUES (?, ?, ?, ?)");
+            $stmt->bind_param('ssss', $name, $imageName, $anciennement, $chapters);
+        } elseif ($type === 'others') {
+            // include category in others
+            $category = trim($_POST['category'] ?? '');
+            $stmt = $db->prepare("INSERT INTO others (name, category, image, anciennement) VALUES (?, ?, ?, ?)");
+            $stmt->bind_param('ssss', $name, $category, $imageName, $anciennement);
         } else {
             $stmt = $db->prepare("INSERT INTO $type (name, image, anciennement) VALUES (?, ?, ?)");
             $stmt->bind_param('sss', $name, $imageName, $anciennement);
@@ -129,6 +193,17 @@ if ($type === 'crews') {
         if ($type === 'corsairs') {
             $stmt = $db->prepare("INSERT INTO corsairs (name, image, ancien_grand_corsaire) VALUES (?, ?, ?)");
             $stmt->bind_param('ssi', $name, $imageName, $ancien_grand);
+        } elseif ($type === 'arcs') {
+            add_saga_column($db, 'arcs');
+            $stmt = $db->prepare("INSERT INTO arcs (name, image, filler, saga) VALUES (?, ?, ?, ?)");
+            $stmt->bind_param('ssis', $name, $imageName, $filler_flag, $saga);
+        } elseif ($type === 'tomes') {
+            $stmt = $db->prepare("INSERT INTO tomes (name, image, chapters) VALUES (?, ?, ?)");
+            $stmt->bind_param('sss', $name, $imageName, $chapters);
+        } elseif ($type === 'others') {
+            $category = trim($_POST['category'] ?? '');
+            $stmt = $db->prepare("INSERT INTO others (name, category, image) VALUES (?, ?, ?)");
+            $stmt->bind_param('sss', $name, $category, $imageName);
         } else {
             $stmt = $db->prepare("INSERT INTO $type (name, image) VALUES (?, ?)");
             $stmt->bind_param('ss', $name, $imageName);

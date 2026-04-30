@@ -5,7 +5,7 @@ if (!isset($_SESSION['admin_id'])) { header('Location: login.php'); exit; }
 
 $type = $_GET['type'] ?? '';
 $id = intval($_GET['id'] ?? 0);
-$allowed = ['pirates','arcs','emperors','corsairs','crews','crew_members'];
+$allowed = ['pirates','arcs','emperors','corsairs','crews','crew_members','tomes','others'];
 if (!$type || $id <= 0 || !in_array($type, $allowed)) { header('Location: dashboard.php'); exit; }
 
 $db = get_db();
